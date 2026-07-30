@@ -112,9 +112,41 @@ def get_recent(source_ip, limit=config.RING_BUFFER_SIZE):
 
 
 def get_recent_by_pid(pid, limit=config.RING_BUFFER_SIZE):
-    """Up to limit most recent queries for a pid, newest first."""
+    """Up to limit most recent queries for a pid, newest first.
+
+    Uses IS so an unattributed pid (None) matches the NULL rows as one group.
+    """
     rows = connect().execute(
-        "SELECT * FROM queries WHERE pid = ? ORDER BY id DESC LIMIT ?",
+        "SELECT * FROM queries WHERE pid IS ? ORDER BY id DESC LIMIT ?",
         (pid, limit),
     )
     return [dict(row) for row in rows]
+
+
+def get_alerts(since, until):
+    """Alerts with since <= timestamp <= until, oldest first."""
+    rows = connect().execute(
+        "SELECT * FROM alerts WHERE timestamp BETWEEN ? AND ? ORDER BY timestamp",
+        (since, until),
+    )
+    return [dict(row) for row in rows]
+
+
+def get_queries(since, until):
+    """Queries with since <= timestamp <= until, oldest first."""
+    rows = connect().execute(
+        "SELECT * FROM queries WHERE timestamp BETWEEN ? AND ? ORDER BY timestamp",
+        (since, until),
+    )
+    return [dict(row) for row in rows]
+
+
+def mark_reviewed(alert_id, false_positive):
+    """Flag an alert reviewed; True if that alert exists."""
+    conn = connect()
+    cursor = conn.execute(
+        "UPDATE alerts SET reviewed = 1, false_positive = ? WHERE id = ?",
+        (int(bool(false_positive)), alert_id),
+    )
+    conn.commit()
+    return cursor.rowcount > 0

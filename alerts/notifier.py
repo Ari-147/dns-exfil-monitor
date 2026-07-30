@@ -13,7 +13,10 @@ import matplotlib.pyplot as plt
 import config
 from storage import db
 
-REASON = "{count} unique high-entropy domains in {window}s"
+REASON = (
+    "entropy {entropy:.2f} > {threshold}, {frequency} queries/min, "
+    "{count} unique high-entropy domains in {window}s"
+)
 
 
 def save_histogram(pid, timestamp):
@@ -39,15 +42,22 @@ def save_histogram(pid, timestamp):
 
 
 def trigger_alert(record):
-    """Alert if record's window exceeds config.BURST_DOMAIN_THRESHOLD."""
+    """Log an alert for record: console, alerts table, entropy histogram.
+
+    The decision to alert belongs to detection.rules; this only reports it.
+    """
     count = record.get("unique_domain_count") or 0
-    if count <= config.BURST_DOMAIN_THRESHOLD:
-        return False
     alert = {
         "timestamp": record["timestamp"],
         "pid": record["pid"],
         "process_name": record["process_name"],
-        "reason": REASON.format(count=count, window=config.BURST_WINDOW_SECONDS),
+        "reason": REASON.format(
+            entropy=record["entropy"],
+            threshold=config.ENTROPY_THRESHOLD,
+            frequency=record.get("frequency_per_min", 0),
+            count=count,
+            window=config.BURST_WINDOW_SECONDS,
+        ),
         "entropy": record["entropy"],
         "unique_domain_count": count,
         "window_seconds": config.BURST_WINDOW_SECONDS,
