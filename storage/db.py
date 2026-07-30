@@ -1,0 +1,69 @@
+"""SQLite logging of DNS queries at config.DB_PATH."""
+
+import sqlite3
+from pathlib import Path
+
+import config
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS queries (
+    id INTEGER PRIMARY KEY,
+    timestamp REAL NOT NULL,
+    src_ip TEXT NOT NULL,
+    src_port INTEGER,
+    pid INTEGER,
+    process_name TEXT,
+    domain TEXT NOT NULL,
+    entropy REAL,
+    query_type TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_queries_src_ip ON queries (src_ip, id DESC);
+"""
+
+_INSERT = """
+INSERT INTO queries
+    (timestamp, src_ip, src_port, pid, process_name, domain, entropy, query_type)
+VALUES
+    (:timestamp, :src_ip, :src_port, :pid, :process_name, :domain, :entropy,
+     :query_type)
+"""
+
+_FIELDS = {
+    "timestamp": None,
+    "src_ip": None,
+    "src_port": None,
+    "pid": None,
+    "process_name": None,
+    "domain": None,
+    "entropy": None,
+    "query_type": None,
+}
+
+_conn = None
+
+
+def connect():
+    """Open (once) the SQLite connection, creating the file and schema."""
+    global _conn
+    if _conn is None:
+        Path(config.DB_PATH).parent.mkdir(parents=True, exist_ok=True)
+        _conn = sqlite3.connect(config.DB_PATH)
+        _conn.row_factory = sqlite3.Row
+        _conn.executescript(_SCHEMA)
+    return _conn
+
+
+def log_query(record):
+    """Insert a DNS Query record; fields absent from record are stored NULL."""
+    conn = connect()
+    conn.execute(_INSERT, {**_FIELDS, **record})
+    conn.commit()
+
+
+def get_recent(source_ip, limit=config.RING_BUFFER_SIZE):
+    """Up to limit most recent queries for source_ip, newest first."""
+    rows = connect().execute(
+        "SELECT * FROM queries WHERE src_ip = ? ORDER BY id DESC LIMIT ?",
+        (source_ip, limit),
+    )
+    return [dict(row) for row in rows]
