@@ -3,9 +3,35 @@
 Raw socket access required: must be run as root (sudo python main.py sniff).
 """
 
+from collections import OrderedDict
+
 from scapy.all import DNS, IP, UDP, sniff
 
+import config
+
 BPF_FILTER = "udp port 53"
+
+_recent = OrderedDict()
+
+
+def _dedup_key(record):
+    return record["src_ip"], record["src_port"], record["domain"], record["query_type"]
+
+
+def is_duplicate(record):
+    """True if this query was already seen within config.DEDUP_WINDOW_SECONDS.
+
+    Sniffing every interface yields one copy of the same packet per interface.
+    """
+    key = _dedup_key(record)
+    seen_at = _recent.get(key)
+    if seen_at is not None and record["timestamp"] - seen_at <= config.DEDUP_WINDOW_SECONDS:
+        return True
+    _recent[key] = record["timestamp"]
+    _recent.move_to_end(key)
+    while len(_recent) > config.DEDUP_CACHE_SIZE:
+        _recent.popitem(last=False)
+    return False
 
 
 def _qname(question):
@@ -41,7 +67,7 @@ def sniff_queries(callback, iface=None):
 
     def handle(packet):
         record = parse_query(packet)
-        if record:
+        if record and not is_duplicate(record):
             callback(record)
 
     sniff(filter=BPF_FILTER, iface=iface, prn=handle, store=False)

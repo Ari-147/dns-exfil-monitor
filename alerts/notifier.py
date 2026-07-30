@@ -1,0 +1,64 @@
+"""Burst alerts: console, alerts table, and an entropy histogram per alert."""
+
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt
+
+import config
+from storage import db
+
+REASON = "{count} unique high-entropy domains in {window}s"
+
+
+def save_histogram(pid, timestamp):
+    """Save a histogram of the pid's recent entropy scores; path or None."""
+    scores = [
+        row["entropy"]
+        for row in db.get_recent_by_pid(pid)
+        if row["entropy"] is not None
+    ]
+    if not scores:
+        return None
+    stamp = datetime.fromtimestamp(timestamp).strftime("%Y%m%d-%H%M%S")
+    path = Path(config.HISTOGRAM_DIR) / f"{stamp}_{pid}.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    figure, axes = plt.subplots()
+    axes.hist(scores, bins="auto")
+    axes.set_xlabel("subdomain entropy (bits/char)")
+    axes.set_ylabel("queries")
+    axes.set_title(f"pid {pid} recent entropy")
+    figure.savefig(path)
+    plt.close(figure)
+    return path
+
+
+def trigger_alert(record):
+    """Alert if record's window exceeds config.BURST_DOMAIN_THRESHOLD."""
+    count = record.get("unique_domain_count") or 0
+    if count <= config.BURST_DOMAIN_THRESHOLD:
+        return False
+    alert = {
+        "timestamp": record["timestamp"],
+        "pid": record["pid"],
+        "process_name": record["process_name"],
+        "reason": REASON.format(count=count, window=config.BURST_WINDOW_SECONDS),
+        "entropy": record["entropy"],
+        "unique_domain_count": count,
+        "window_seconds": config.BURST_WINDOW_SECONDS,
+    }
+    db.log_alert(alert)
+    print(
+        f"ALERT {alert['process_name']} (pid {alert['pid']}): {alert['reason']}",
+        file=sys.stderr,
+        flush=True,
+    )
+    path = save_histogram(record["pid"], record["timestamp"])
+    if path:
+        print(f"  histogram: {path}", file=sys.stderr, flush=True)
+    return True

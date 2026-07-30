@@ -18,6 +18,20 @@ CREATE TABLE IF NOT EXISTS queries (
     query_type TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_queries_src_ip ON queries (src_ip, id DESC);
+CREATE INDEX IF NOT EXISTS idx_queries_pid ON queries (pid, id DESC);
+
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY,
+    timestamp REAL NOT NULL,
+    pid INTEGER,
+    process_name TEXT,
+    reason TEXT,
+    entropy REAL,
+    unique_domain_count INTEGER,
+    window_seconds REAL,
+    reviewed INTEGER NOT NULL DEFAULT 0,
+    false_positive INTEGER NOT NULL DEFAULT 0
+);
 """
 
 _INSERT = """
@@ -37,6 +51,27 @@ _FIELDS = {
     "domain": None,
     "entropy": None,
     "query_type": None,
+}
+
+_INSERT_ALERT = """
+INSERT INTO alerts
+    (timestamp, pid, process_name, reason, entropy, unique_domain_count,
+     window_seconds, reviewed, false_positive)
+VALUES
+    (:timestamp, :pid, :process_name, :reason, :entropy, :unique_domain_count,
+     :window_seconds, :reviewed, :false_positive)
+"""
+
+_ALERT_FIELDS = {
+    "timestamp": None,
+    "pid": None,
+    "process_name": None,
+    "reason": None,
+    "entropy": None,
+    "unique_domain_count": None,
+    "window_seconds": None,
+    "reviewed": 0,
+    "false_positive": 0,
 }
 
 _conn = None
@@ -60,10 +95,26 @@ def log_query(record):
     conn.commit()
 
 
+def log_alert(alert):
+    """Insert an Alert record; reviewed/false_positive default to 0."""
+    conn = connect()
+    conn.execute(_INSERT_ALERT, {**_ALERT_FIELDS, **alert})
+    conn.commit()
+
+
 def get_recent(source_ip, limit=config.RING_BUFFER_SIZE):
     """Up to limit most recent queries for source_ip, newest first."""
     rows = connect().execute(
         "SELECT * FROM queries WHERE src_ip = ? ORDER BY id DESC LIMIT ?",
         (source_ip, limit),
+    )
+    return [dict(row) for row in rows]
+
+
+def get_recent_by_pid(pid, limit=config.RING_BUFFER_SIZE):
+    """Up to limit most recent queries for a pid, newest first."""
+    rows = connect().execute(
+        "SELECT * FROM queries WHERE pid = ? ORDER BY id DESC LIMIT ?",
+        (pid, limit),
     )
     return [dict(row) for row in rows]

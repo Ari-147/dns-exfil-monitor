@@ -8,10 +8,14 @@ Capture needs raw sockets, so it must be run as root:
 import argparse
 import sys
 
+from alerts.notifier import trigger_alert
 from analysis.entropy import subdomain_entropy
 from capture.sniffer import sniff_queries
+from detection.rate_limiter import BurstTracker
 from mapping.process_map import UNKNOWN, lookup_port
 from storage import db
+
+tracker = BurstTracker()
 
 
 def handle_query(record):
@@ -24,6 +28,9 @@ def handle_query(record):
         f"{record['domain']} (entropy {record['entropy']:.2f})",
         flush=True,
     )
+    if tracker.record(record):
+        record["unique_domain_count"] = tracker.unique_domain_count(record)
+        trigger_alert(record)
 
 
 def cmd_sniff(args):
