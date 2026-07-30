@@ -28,7 +28,7 @@ def save_histogram(pid, timestamp):
     ]
     if not scores:
         return None
-    stamp = datetime.fromtimestamp(timestamp).strftime("%Y%m%d-%H%M%S")
+    stamp = datetime.fromtimestamp(timestamp).strftime("%Y%m%d-%H%M%S-%f")[:-3]
     path = Path(config.HISTOGRAM_DIR) / f"{stamp}_{pid}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
     figure, axes = plt.subplots()

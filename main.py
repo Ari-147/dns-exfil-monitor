@@ -21,7 +21,7 @@ from alerts.notifier import trigger_alert
 from analysis.entropy import subdomain_entropy
 from capture.sniffer import sniff_queries
 from detection.rate_limiter import BurstTracker
-from detection.rules import evaluate_query, query_frequency
+from detection.rules import evaluate_query, mark_alerted, query_frequency
 from mapping.process_map import UNKNOWN, lookup_port
 from storage import db
 
@@ -47,6 +47,7 @@ def handle_query(record):
     recent = db.get_recent_by_pid(record["pid"])
     if evaluate_query(record, recent):
         record["frequency_per_min"] = query_frequency(record, recent)
+        mark_alerted(record)
         trigger_alert(record)
 
 
