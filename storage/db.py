@@ -74,6 +74,12 @@ _ALERT_FIELDS = {
     "false_positive": 0,
 }
 
+ALERT_FILTERS = {
+    "all": "",
+    "unreviewed": " WHERE reviewed = 0",
+    "false_positive": " WHERE false_positive = 1",
+}
+
 _conn = None
 
 
@@ -119,6 +125,22 @@ def get_recent_by_pid(pid, limit=config.RING_BUFFER_SIZE):
     rows = connect().execute(
         "SELECT * FROM queries WHERE pid IS ? ORDER BY id DESC LIMIT ?",
         (pid, limit),
+    )
+    return [dict(row) for row in rows]
+
+
+def get_latest(limit=config.RING_BUFFER_SIZE):
+    """Up to limit most recent queries from any source, newest first."""
+    rows = connect().execute(
+        "SELECT * FROM queries ORDER BY id DESC LIMIT ?", (limit,)
+    )
+    return [dict(row) for row in rows]
+
+
+def get_alerts_by_status(status="all"):
+    """Alerts matching a name from ALERT_FILTERS, newest first."""
+    rows = connect().execute(
+        f"SELECT * FROM alerts{ALERT_FILTERS[status]} ORDER BY id DESC"
     )
     return [dict(row) for row in rows]
 

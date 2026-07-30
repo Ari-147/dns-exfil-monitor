@@ -19,6 +19,12 @@ REASON = (
 )
 
 
+def histogram_name(pid, timestamp):
+    """Histogram filename for a pid at a timestamp, to millisecond precision."""
+    stamp = datetime.fromtimestamp(timestamp).strftime("%Y%m%d-%H%M%S-%f")[:-3]
+    return f"{stamp}_{pid}.png"
+
+
 def save_histogram(pid, timestamp):
     """Save a histogram of the pid's recent entropy scores; path or None."""
     scores = [
@@ -28,8 +34,7 @@ def save_histogram(pid, timestamp):
     ]
     if not scores:
         return None
-    stamp = datetime.fromtimestamp(timestamp).strftime("%Y%m%d-%H%M%S-%f")[:-3]
-    path = Path(config.HISTOGRAM_DIR) / f"{stamp}_{pid}.png"
+    path = Path(config.HISTOGRAM_DIR) / histogram_name(pid, timestamp)
     path.parent.mkdir(parents=True, exist_ok=True)
     figure, axes = plt.subplots()
     axes.hist(scores, bins="auto")
