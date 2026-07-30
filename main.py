@@ -7,21 +7,21 @@ Capture needs raw sockets, so it must be run as root:
 
 import argparse
 import sys
-from datetime import datetime
 
 from analysis.entropy import subdomain_entropy
 from capture.sniffer import sniff_queries
+from mapping.process_map import UNKNOWN, lookup_port
 from storage import db
 
 
 def handle_query(record):
     record["entropy"] = subdomain_entropy(record["domain"])
+    record["pid"], record["process_name"] = lookup_port(record["src_port"])
     db.log_query(record)
-    stamp = datetime.fromtimestamp(record["timestamp"]).strftime("%H:%M:%S")
+    pid = record["pid"] if record["pid"] is not None else UNKNOWN
     print(
-        f"{stamp}  {record['src_ip']}:{record['src_port']:<5}  "
-        f"{record['query_type']:<5}  {record['domain']} "
-        f"(entropy: {record['entropy']:.2f})",
+        f"Process {record['process_name']} (pid {pid}) queried "
+        f"{record['domain']} (entropy {record['entropy']:.2f})",
         flush=True,
     )
 
