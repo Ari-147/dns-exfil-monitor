@@ -28,6 +28,7 @@ rather than matching against a threat feed.
   shelling out and parsing fragile text output)
 - SQLite (stdlib sqlite3) for query + alert logging
 - matplotlib for entropy histograms on alert (saved to data/, not shown live)
+- Flask for the localhost dashboard (JSON API + one static HTML page)
 - Target OS: macOS/Linux. Not designed for Windows.
 
 ## Folder structure
@@ -49,6 +50,10 @@ dns-exfil-monitor/
 │   └── notifier.py
 ├── storage/
 │   └── db.py
+├── web/
+│   ├── server.py      Flask app: JSON API + serves static/index.html
+│   └── static/
+│       └── index.html Structure-only HTML + vanilla JS, no CSS/styling
 ├── data/              # gitignored: dns_log.db, histograms/
 └── tests/
 
@@ -59,6 +64,8 @@ dns-exfil-monitor/
 4. Sliding-window burst detector (unique high-entropy domains per window)
 5. Rule engine combining entropy + frequency + process allowlist, plus a
    report command for reviewing/tuning against real traffic
+6. Web dashboard: Flask JSON API over the log plus a structure-only HTML
+   page for the live query feed, alert review, stats and histograms
 
 ## Data contracts (keep stable across phases)
 - DNS Query record: {timestamp, src_ip, src_port, pid, process_name,

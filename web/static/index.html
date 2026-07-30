@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DNS Exfiltration Monitor · CyFocus</title>
+  <!-- fonts & icons -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <!-- anime.js for micro-interactions -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js"></script>
+  <!-- custom styles -->
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+  <!-- ====== HERO / BACKGROUND ====== -->
+  <div class="hero-bg" id="hero-bg">
+    <canvas id="networkCanvas"></canvas>
+    <div class="hero-overlay">
+      <div class="brand">
+        <span class="live-badge"><i class="fas fa-circle"></i> LIVE SNIFFING</span>
+        <h1>dns-exfil-monitor</h1>
+        <p class="subtitle">packet · entropy · threat radar</p>
+      </div>
+      <div class="hero-stats">
+        <div class="hero-stat">
+          <span class="hero-stat-value" id="total-queries">0</span>
+          <span class="hero-stat-label">Queries</span>
+        </div>
+        <div class="hero-stat">
+          <span class="hero-stat-value" id="total-alerts">0</span>
+          <span class="hero-stat-label">Alerts</span>
+        </div>
+        <div class="hero-stat">
+          <span class="hero-stat-value" id="capture-rate">0</span>
+          <span class="hero-stat-label">Packets/s</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====== MAIN DASHBOARD ====== -->
+  <main class="dashboard">
+
+    <!-- KPI Cards -->
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-icon"><i class="fas fa-shield-alt"></i></div>
+        <div class="kpi-content">
+          <span class="kpi-value" id="kpi-alerts">0</span>
+          <span class="kpi-label">Active Alerts</span>
+        </div>
+        <div class="kpi-trend up"><i class="fas fa-arrow-up"></i> 12%</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon"><i class="fas fa-database"></i></div>
+        <div class="kpi-content">
+          <span class="kpi-value" id="kpi-queries">0</span>
+          <span class="kpi-label">Total Queries</span>
+        </div>
+        <div class="kpi-trend up"><i class="fas fa-arrow-up"></i> 8%</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon"><i class="fas fa-exclamation-triangle"></i></div>
+        <div class="kpi-content">
+          <span class="kpi-value" id="kpi-high-entropy">0</span>
+          <span class="kpi-label">High Entropy</span>
+        </div>
+        <div class="kpi-trend down"><i class="fas fa-arrow-down"></i> 3%</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon"><i class="fas fa-check-circle"></i></div>
+        <div class="kpi-content">
+          <span class="kpi-value" id="kpi-reviewed">0</span>
+          <span class="kpi-label">Reviewed</span>
+        </div>
+        <div class="kpi-trend neutral"><i class="fas fa-minus"></i> 0%</div>
+      </div>
+    </div>
+
+    <!-- live query feed -->
+    <section id="queries" class="card glass query-card">
+      <div class="card-header">
+        <h2><i class="fas fa-terminal"></i> live query feed</h2>
+        <div class="header-actions">
+          <span class="pulse-dot"></span>
+          <span class="feed-count" id="query-count">0</span>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Time</th><th>Process</th><th>Domain</th><th>Entropy</th></tr>
+          </thead>
+          <tbody id="queries-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- alerts + filter -->
+    <section id="alerts" class="card glass alerts-card">
+      <div class="card-header">
+        <h2><i class="fas fa-exclamation-triangle"></i> alerts</h2>
+        <div class="header-actions">
+          <div class="filter-wrap">
+            <label for="alert-filter" class="sr-only">Filter</label>
+            <select id="alert-filter" class="cyber-select">
+              <option value="all">all alerts</option>
+              <option value="unreviewed">unreviewed</option>
+              <option value="false_positive">false positive</option>
+            </select>
+          </div>
+          <span class="alert-count" id="alert-count">0</span>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Time</th><th>Process</th><th>Reason</th><th>Entropy</th><th>Unique domains</th><th>Status</th><th>Review</th></tr>
+          </thead>
+          <tbody id="alerts-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- stats + histogram row -->
+    <div class="row-2col">
+      <section id="stats" class="card glass stats-card">
+        <div class="card-header">
+          <h2><i class="fas fa-chart-pie"></i> stats</h2>
+          <span class="stats-badge" id="stats-time">24h</span>
+        </div>
+        <div id="stats-summary" class="stats-summary"></div>
+        <div class="stats-grid">
+          <div class="stat-block">
+            <h3>top alerting processes</h3>
+            <ul id="stats-processes" class="stat-list"></ul>
+          </div>
+          <div class="stat-block">
+            <h3>top high-entropy domains</h3>
+            <ul id="stats-domains" class="stat-list"></ul>
+          </div>
+        </div>
+        <div id="stats-review" class="review-badge"></div>
+      </section>
+
+      <section id="histogram" class="card glass histogram-card">
+        <div class="card-header">
+          <h2><i class="fas fa-chart-bar"></i> entropy histogram</h2>
+          <span class="histo-hint">click an alert row</span>
+        </div>
+        <div class="histo-container">
+          <img id="histogram-img" alt="Select an alert to load its histogram">
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- ====== SCRIPTS ====== -->
+  <script src="/static/js/dashboard.js"></script>
+</body>
+</html>
